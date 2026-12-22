@@ -1,6 +1,8 @@
+from collections import defaultdict
 from dataclasses import dataclass
 
 from .model import EOF, LexRule, SourceError, Token
+from .regex_nfa import Nfa, ThompsonCompiler
 
 
 @dataclass(frozen=True)
@@ -12,7 +14,90 @@ class LexerTable:
 
 def generate_lexer(rules: tuple[LexRule, ...]) -> LexerTable:
     """从有序词法规则构造最小 DFA，接受态保留获胜的规则。"""
-    raise NotImplementedError("请实现 minic/lexer.py 的 generate_lexer")
+    nfa = Nfa()
+    start = nfa.new_state()
+    rule_by_state = {}
+    for priority, rule in enumerate(rules):
+        try:
+            fragment = ThompsonCompiler(rule.pattern, nfa).compile()
+        except ValueError as error:
+            raise ValueError(f"词法规则 {rule.kind}：{error}") from error
+        nfa.connect(start, fragment.start)
+        rule_by_state[fragment.end] = priority
+
+    initial = epsilon_closure(nfa, {start})
+    empty_rules = initial & rule_by_state.keys()
+    if empty_rules:
+        kinds = ", ".join(rules[index].kind for index in sorted(rule_by_state[state] for state in empty_rules))
+        raise ValueError(f"词法规则不能接受空串：{kinds}")
+
+    subsets = [initial]
+    subset_ids = {initial: 0}
+    transitions: dict[tuple[int, str], int] = {}
+    accepting: dict[int, int] = {}
+    for state, subset in enumerate(subsets):
+        priorities = [rule_by_state[item] for item in subset if item in rule_by_state]
+        if priorities:
+            accepting[state] = min(priorities)
+
+        moves: dict[str, set[int]] = defaultdict(set)
+        for item in subset:
+            for characters, target in nfa.edges[item]:
+                if characters is not None:
+                    for character in characters:
+                        moves[character].add(target)
+        for character, destinations in sorted(moves.items()):
+            target_subset = epsilon_closure(nfa, destinations)
+            if target_subset not in subset_ids:
+                subset_ids[target_subset] = len(subsets)
+                subsets.append(target_subset)
+            transitions[state, character] = subset_ids[target_subset]
+
+    return minimize_dfa(len(subsets), transitions, accepting, rules)
+
+
+def epsilon_closure(nfa: Nfa, states: set[int]) -> frozenset[int]:
+    closure = set(states)
+    pending = list(states)
+    while pending:
+        for characters, target in nfa.edges[pending.pop()]:
+            if characters is None and target not in closure:
+                closure.add(target)
+                pending.append(target)
+    return frozenset(closure)
+
+
+def minimize_dfa(
+    state_count: int,
+    transitions: dict[tuple[int, str], int],
+    accepting: dict[int, int],
+    rules: tuple[LexRule, ...],
+) -> LexerTable:
+    # Consider missing transitions equivalent to moving to a common rejecting state.
+    sink = state_count
+    alphabet = sorted({character for _, character in transitions})
+    states = range(state_count + 1)
+    groups = [accepting.get(state, -1) for state in states]
+    while True:
+        signatures: dict[tuple[int, ...], int] = {}
+        refined = []
+        for state in states:
+            destinations = (groups[transitions.get((state, character), sink)] for character in alphabet)
+            signature = (groups[state], *destinations)
+            refined.append(signatures.setdefault(signature, len(signatures)))
+        if groups == refined:
+            break
+        groups = refined
+
+    return LexerTable(
+        start_state=groups[0],
+        transitions={
+            (groups[source], character): groups[target]
+            for (source, character), target in transitions.items()
+            if groups[target] != groups[sink]
+        },
+        accepting={groups[state]: rules[priority] for state, priority in accepting.items()},
+    )
 
 
 def tokenize(source: str, table: LexerTable) -> tuple[Token, ...]:
