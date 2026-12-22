@@ -19,12 +19,12 @@
 | 09 | 最小语法 | 为声明、整数、标识符和 `write` 接入归约动作 | 固定 Token 产生预期 AST，语法阶段测试通过 | 已完成 |
 | 10 | 最小中间代码 | 从最小 AST 生成三地址代码 | 固定 AST 生成 `x = 1` 和 `write x`，中间代码阶段测试通过 | 已完成 |
 | 11 | 最小联调 | 用 `examples/minimal.mc` 从规则文件跑到四种产物 | 保存 Token、AST JSON、可折叠 AST 网页和三地址代码，最小端到端测试通过 | 已完成 |
-| 12 | 完整词法 | 接入完整词法规则，如课程要求则补齐右线性规则输入 | 验证所有关键字、整数、标识符和界符，`<=`、`!=` 等双字符运算符各生成一个 Token | 待做 |
+| 12 | 完整词法 | 接入完整词法规则和右线性规则输入 | 验证所有关键字、整数、标识符和界符，双字符运算符各生成一个 Token，右线性规则的端到端验收通过 | 已完成 |
 | 13 | 完整表达式 | 接入关系、加减、乘除和括号表达式的 AST 与中间代码 | 保留乘除优先和加减左结合，连续比较在第二个比较符处报错 | 已完成 |
 | 14 | 完整语句 | 实现普通声明、赋值、代码块和 `read` 的归约及三地址代码 | 支持有初值和无初值声明、输入、输出及块内语句顺序 | 已完成 |
 | 15 | 完整控制流 | 实现 `if/else` 和 `while`，处理 `else` 冲突 | `else` 绑定最近的未匹配 `if`，循环回边返回条件检查，其他建表冲突有诊断 | 已完成 |
 | 16 | 完整联调 | 跑完整验收和答辩样例，检查错误路径 | 完整测试通过，`full_demo.mc` 生成四种产物，沿三地址代码追踪输入 `4` 得到 `7` | 已完成 |
-| 17 | 验证生成器 | 用完整规则排练修改词法和语法规则后重新生成分析器 | 替换 `write` 的匹配文本、移除 `WriteStmt` 分支时，分别看到词法行为和语法接受范围变化 | 待做 |
+| 17 | 验证生成器 | 用完整规则排练修改词法和语法规则后重新生成分析器 | 替换 `write` 的匹配文本、移除 `WriteStmt` 分支时，分别看到词法行为和语法接受范围变化 | 已完成 |
 | 18 | 整理过程证据 | 收集真实的贡献者统计、Commit 历史、任务记录与评审证据 | 记录贡献者对应关系、提交次数和代码增删量。评审材料按课程认可方式整理 | 待做，从开发中积累 |
 | 19 | 设计文档 | 更新概要与详细设计、模块实现、测试结果和过程证据 | 用实际产物替换预期描述，在文档末尾如实更新 GenAI 使用情况 | 已有草稿，待定稿 |
 | 20 | 答辩 PPT | 更新算法讲解、实测结果和演示顺序 | 有完整程序、出错样例和生成器演示，PPT 可正常播放 | 已有草稿，待定稿 |
@@ -41,10 +41,11 @@ LLVM 优化和机器码生成是课程可选项。当前采用三地址代码路
 ```sh
 python3.12 -m minic check-inputs
 python3.12 -m unittest -v tests.test_scaffold tests.lexer_acceptance tests.stage_acceptance tests.acceptance tests.full_acceptance
+python3.12 -m minic generate --out-dir build/tables
 python3.12 -m minic compile examples/minimal.mc --out-dir build/minimal
 ```
 
-`check-inputs` 检查规则文件结构和符号引用。编译成功会生成 `tokens.json`、`ast.json`、`ast.html` 和 `ir.txt`。直接用浏览器打开 `ast.html` 可展开、折叠语法树。
+`check-inputs` 检查规则文件结构和符号引用。`generate` 将扫描器的 DFA 和语法分析器的 ACTION/GOTO 表保存为 `dfa.json` 与 `lr1.json`。`compile` 读取同样的规则，构建分析器并生成 `tokens.json`、`ast.json`、`ast.html` 和 `ir.txt`。用浏览器打开 `ast.html` 可展开、折叠语法树。
 
 ## 第一个可运行版本
 
@@ -81,11 +82,27 @@ python3.12 -m unittest -v tests.stage_acceptance.IrAcceptance
 
 ## 模块约定
 
-- `rules/lexer.json` 是有序规则数组。`kind` 为 Token 类别，`pattern` 为正则模式，`skip` 标记只推进位置的规则。采用最长匹配，同长度时较早的规则优先。最小化时应保留接受类别及跳过行为。这里先采用课程附录词法表的正则形式，若课程要求显式输入右线性产生式，在扩展阶段补上对应的规则输入格式。
+- `rules/lexer.json` 是有序规则数组。`kind` 为 Token 类别，`skip` 标记只推进位置的规则。每条规则用 `pattern` 写正则，或用 `grammar` 写右线性文法。正则支持连接、选择、括号、字符类、转义和 `*`、`+`、`?`。采用最长匹配，同长度时较早的规则优先。最小化保留接受类别及跳过行为。
 - `rules/grammar.json` 用 `start` 指定开始符号。每个产生式有 `head` 和 `body`，`body: []` 代表 ε。扩充文法和结束标记由建表阶段处理。ACTION 的 `shift` 参数是目标状态，`reduce` 参数是原始 `grammar.productions` 中从零开始的索引，`accept` 参数是 `None`。GOTO 以状态和非终结符为键。
 - `Token` 的行列从 `1` 开始，位置指向词素起点。Token 序列末尾追加 `Token("EOF", "", ...)`，位置取源程序末尾。扫描遇到非法字符抛出 `SourceError("词法", 行, 列, 消息)`，语法分析在意外 Token 处抛出 `SourceError("语法", 行, 列, 消息)`。命令行会将源文件路径和行列写到标准错误，退出状态为 `2`。
 - 最小 AST 的根是 `Program`，两个子节点依次为 `VarDecl` 和 `Write`。`VarDecl` 的值是 `x`，子节点为值为整数 `1` 的 `Integer`。`Write` 的子节点是值为 `x` 的 `Identifier`。构造规则放在归约阶段，文件输出由 `minic/output.py` 负责。
 - 三地址代码以 `%t` 开头表示临时变量，以 `.L` 开头表示标签。`ifz` 在条件为零时跳转，`decl` 表示无初值声明。局部声明的名字附加 `@` 和编号，以区分不同代码块中的同名变量。
+
+下面的右线性规则匹配 `x`、`x0`、`x00` 等词素，可用来替换 `IDENT` 的正则定义。产生式的 `target` 省略时，该条路径在消耗 `text` 后接受。
+
+```json
+{
+  "kind": "IDENT",
+  "grammar": {
+    "start": "Name",
+    "productions": [
+      {"head": "Name", "text": "x", "target": "Digits"},
+      {"head": "Digits", "text": "0", "target": "Digits"},
+      {"head": "Digits", "text": ""}
+    ]
+  }
+}
+```
 
 ## 扩展到答辩样例
 
@@ -95,6 +112,7 @@ python3.12 -m unittest -v tests.stage_acceptance.IrAcceptance
 
 ```sh
 python3.12 -m minic check-inputs --lex-rules rules/full_lexer.json --grammar rules/full_grammar.json
+python3.12 -m minic generate --lex-rules rules/full_lexer.json --grammar rules/full_grammar.json --out-dir build/tables
 python3.12 -m unittest -v tests.full_acceptance
 python3.12 -m minic compile examples/full_demo.mc --lex-rules rules/full_lexer.json --grammar rules/full_grammar.json --out-dir build/demo
 ```

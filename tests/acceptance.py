@@ -81,3 +81,24 @@ class MinimalFlowAcceptance(TestCase):
         result = self.compile_example(EXAMPLE, "--grammar", str(grammar_file))
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn(":2:1: 语法错误", result.stderr)
+
+    def test_right_linear_lexer_rule_compiles_the_same_program(self) -> None:
+        rules = json.loads((ROOT / "rules" / "lexer.json").read_text(encoding="utf-8"))
+        ident = next(rule for rule in rules if rule["kind"] == "IDENT")
+        del ident["pattern"]
+        ident["grammar"] = {
+            "start": "Name",
+            "productions": [
+                {"head": "Name", "text": "x", "target": "Digits"},
+                {"head": "Digits", "text": "0", "target": "Digits"},
+                {"head": "Digits", "text": ""},
+            ],
+        }
+        lex_file = self.workdir / "lexer.json"
+        lex_file.write_text(json.dumps(rules), encoding="utf-8")
+        source = self.workdir / "right-linear.mc"
+        source.write_text("int x00 = 1;\nwrite(x00);\n", encoding="utf-8")
+
+        result = self.compile_example(source, "--lex-rules", str(lex_file))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.output / "ir.txt").read_text(encoding="utf-8"), "x00 = 1\nwrite x00\n")

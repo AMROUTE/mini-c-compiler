@@ -2,7 +2,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from .model import EOF, LexRule, SourceError, Token
-from .regex_nfa import Nfa, ThompsonCompiler
+from .regex_nfa import Nfa, ThompsonCompiler, regular_grammar_fragment
 
 
 @dataclass(frozen=True)
@@ -19,7 +19,10 @@ def generate_lexer(rules: tuple[LexRule, ...]) -> LexerTable:
     rule_by_state = {}
     for priority, rule in enumerate(rules):
         try:
-            fragment = ThompsonCompiler(rule.pattern, nfa).compile()
+            if isinstance(rule.pattern, str):
+                fragment = ThompsonCompiler(rule.pattern, nfa).compile()
+            else:
+                fragment = regular_grammar_fragment(rule.pattern, nfa)
         except ValueError as error:
             raise ValueError(f"词法规则 {rule.kind}：{error}") from error
         nfa.connect(start, fragment.start)

@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
 
+from .model import RegularGrammar
+
 
 type Edge = tuple[frozenset[str] | None, int]
 
@@ -20,6 +22,22 @@ class Nfa:
 class Fragment:
     start: int
     end: int
+
+
+def regular_grammar_fragment(grammar: RegularGrammar, nfa: Nfa) -> Fragment:
+    """Convert each right-linear production to a chain ending at its target."""
+    states = {name: nfa.new_state() for name in dict.fromkeys(rule.head for rule in grammar.productions)}
+    end = nfa.new_state()
+    for rule in grammar.productions:
+        source = states[rule.head]
+        target = end if rule.target is None else states[rule.target]
+        for character in rule.text[:-1]:
+            next_state = nfa.new_state()
+            nfa.connect(source, next_state, frozenset({character}))
+            source = next_state
+        final_character = frozenset({rule.text[-1]}) if rule.text else None
+        nfa.connect(source, target, final_character)
+    return Fragment(states[grammar.start], end)
 
 
 class ThompsonCompiler:

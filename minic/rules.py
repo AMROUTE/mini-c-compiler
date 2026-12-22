@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from .model import EOF, Grammar, LexRule, Production
+from .model import EOF, Grammar, LexRule, Production, RegularGrammar, RegularProduction
 
 
 def load_rules(lex_path: Path, grammar_path: Path) -> tuple[tuple[LexRule, ...], Grammar]:
@@ -15,12 +15,15 @@ def load_rules(lex_path: Path, grammar_path: Path) -> tuple[tuple[LexRule, ...],
         if not isinstance(entry, dict):
             raise ValueError(f"{lex_path}：第 {index} 条词法规则必须是对象")
         kind = entry.get("kind")
-        pattern = entry.get("pattern")
         skip = entry.get("skip", False)
         if not isinstance(kind, str) or not kind or kind in kinds:
             raise ValueError(f"{lex_path}：第 {index} 条规则的 Token 类别为空、重复或保留")
-        if not isinstance(pattern, str) or not pattern or not isinstance(skip, bool):
-            raise ValueError(f"{lex_path}：第 {index} 条规则需要非空 pattern 和布尔型 skip")
+        try:
+            pattern = load_lex_pattern(entry)
+            if not isinstance(skip, bool):
+                raise ValueError("skip 应为布尔值")
+        except ValueError as error:
+            raise ValueError(f"{lex_path}：词法规则 {kind}：{error}") from error
         kinds.add(kind)
         lex_rules.append(LexRule(kind, pattern, skip))
 
@@ -62,3 +65,33 @@ def load_rules(lex_path: Path, grammar_path: Path) -> tuple[tuple[LexRule, ...],
             raise ValueError(f"{grammar_path}：{production.head} 使用了未定义或不可见的符号：{names}")
 
     return tuple(lex_rules), Grammar(start, tuple(productions))
+
+
+def load_lex_pattern(entry: dict[str, object]) -> str | RegularGrammar:
+    if ("pattern" in entry) == ("grammar" in entry):
+        raise ValueError("需要提供 pattern 或 grammar 中的一项")
+    if "pattern" in entry:
+        pattern = entry["pattern"]
+        if not isinstance(pattern, str) or not pattern:
+            raise ValueError("pattern 必须是非空正则字符串")
+        return pattern
+
+    grammar = entry["grammar"]
+    if not isinstance(grammar, dict):
+        raise ValueError("grammar 必须是 JSON 对象")
+    start = grammar.get("start")
+    entries = grammar.get("productions")
+    if not isinstance(start, str) or not start or not isinstance(entries, list) or not entries:
+        raise ValueError("grammar 需要非空的 start 和 productions")
+
+    productions = []
+    for item in entries:
+        if not isinstance(item, dict):
+            raise ValueError("右线性产生式必须是 JSON 对象")
+        head, text, target = item.get("head"), item.get("text"), item.get("target")
+        if not isinstance(head, str) or not head or not isinstance(text, str):
+            raise ValueError("右线性产生式需要 head 和字符串 text")
+        if target is not None and (not isinstance(target, str) or not target):
+            raise ValueError("target 必须是非空的非终结符名称")
+        productions.append(RegularProduction(head, text, target))
+    return RegularGrammar(start, tuple(productions))

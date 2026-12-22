@@ -3,7 +3,9 @@ from html import escape
 import json
 from pathlib import Path
 
-from .model import AstNode
+from .lexer import LexerTable
+from .model import AstNode, Grammar
+from .parser import ParserTable
 from .pipeline import Compilation
 
 
@@ -33,3 +35,35 @@ def write_outputs(compilation: Compilation, output_dir: Path) -> None:
     (output_dir / "ir.txt").write_text(
         "".join(instruction + "\n" for instruction in compilation.instructions), encoding="utf-8"
     )
+
+
+def write_tables(lexer: LexerTable, parser: ParserTable, grammar: Grammar, output_dir: Path) -> None:
+    dfa = {
+        "start_state": lexer.start_state,
+        "accepting": {
+            state: {"kind": rule.kind, "skip": rule.skip}
+            for state, rule in sorted(lexer.accepting.items())
+        },
+        "transitions": [
+            {"state": state, "character": character, "target": target}
+            for (state, character), target in sorted(lexer.transitions.items())
+        ],
+    }
+    lr1 = {
+        "start_state": parser.start_state,
+        "start_symbol": grammar.start,
+        "productions": [asdict(rule) for rule in grammar.productions],
+        "actions": [
+            {"state": state, "terminal": terminal, "action": action, "target": target}
+            for (state, terminal), (action, target) in sorted(parser.actions.items())
+        ],
+        "gotos": [
+            {"state": state, "nonterminal": nonterminal, "target": target}
+            for (state, nonterminal), target in sorted(parser.gotos.items())
+        ],
+    }
+    output_dir.mkdir(parents=True, exist_ok=True)
+    for filename, table in (("dfa.json", dfa), ("lr1.json", lr1)):
+        (output_dir / filename).write_text(
+            json.dumps(table, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )

@@ -8,9 +8,29 @@ EOF = "EOF"
 
 
 @dataclass(frozen=True)
+class RegularProduction:
+    head: str
+    text: str
+    target: str | None = None
+
+
+@dataclass(frozen=True)
+class RegularGrammar:
+    start: str
+    productions: tuple[RegularProduction, ...]
+
+    def __post_init__(self) -> None:
+        defined = {rule.head for rule in self.productions}
+        references = {rule.target for rule in self.productions if rule.target is not None}
+        undefined = (references | {self.start}) - defined
+        if undefined:
+            raise ValueError(f"右线性文法含未定义的非终结符：{', '.join(sorted(undefined))}")
+
+
+@dataclass(frozen=True)
 class LexRule:
     kind: str
-    pattern: str
+    pattern: str | RegularGrammar
     skip: bool = False
 
 
