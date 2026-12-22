@@ -1,0 +1,35 @@
+from dataclasses import asdict
+from html import escape
+import json
+from pathlib import Path
+
+from .model import AstNode
+from .pipeline import Compilation
+
+
+def render_node(node: AstNode) -> str:
+    label = escape(node.kind)
+    if node.value is not None:
+        label += f" <code>{escape(str(node.value))}</code>"
+    if not node.children:
+        return f"<li>{label}</li>"
+    children = "".join(render_node(child) for child in node.children)
+    return f"<li><details open><summary>{label}</summary><ul>{children}</ul></details></li>"
+
+
+def write_outputs(compilation: Compilation, output_dir: Path) -> None:
+    tokens = json.dumps([asdict(token) for token in compilation.tokens], ensure_ascii=False, indent=2)
+    ast = json.dumps(asdict(compilation.ast), ensure_ascii=False, indent=2)
+    tree = render_node(compilation.ast)
+    html = (
+        '<!doctype html>\n<html lang="zh-CN">\n'
+        '<head><meta charset="utf-8"><title>mini-C AST</title></head>\n'
+        f"<body><h1>mini-C AST</h1><ul>{tree}</ul></body>\n</html>\n"
+    )
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "tokens.json").write_text(tokens + "\n", encoding="utf-8")
+    (output_dir / "ast.json").write_text(ast + "\n", encoding="utf-8")
+    (output_dir / "ast.html").write_text(html, encoding="utf-8")
+    (output_dir / "ir.txt").write_text(
+        "".join(instruction + "\n" for instruction in compilation.instructions), encoding="utf-8"
+    )
