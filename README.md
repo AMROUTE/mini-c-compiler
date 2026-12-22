@@ -17,13 +17,13 @@
 | 07 | 最小语法 | 扩充文法并计算可空性、FIRST 和 LR(1) 项目集 | 能处理空产生式，项目的向前看符号参与闭包与归约 | 已完成 |
 | 08 | 最小语法 | 由项目集生成 ACTION/GOTO，实现移进、归约、接受与报错 | LR(1) 建表用例通过，意外 Token 能报告位置 | 已完成 |
 | 09 | 最小语法 | 为声明、整数、标识符和 `write` 接入归约动作 | 固定 Token 产生预期 AST，语法阶段测试通过 | 已完成 |
-| 10 | 最小中间代码 | 从最小 AST 生成三地址代码 | 固定 AST 生成 `x = 1` 和 `write x`，中间代码阶段测试通过 | 待做 |
-| 11 | 最小联调 | 用 `examples/minimal.mc` 从规则文件跑到四种产物 | 保存 Token、AST JSON、可折叠 AST 网页和三地址代码，最小端到端测试通过 | 待做，第一个里程碑 |
+| 10 | 最小中间代码 | 从最小 AST 生成三地址代码 | 固定 AST 生成 `x = 1` 和 `write x`，中间代码阶段测试通过 | 已完成 |
+| 11 | 最小联调 | 用 `examples/minimal.mc` 从规则文件跑到四种产物 | 保存 Token、AST JSON、可折叠 AST 网页和三地址代码，最小端到端测试通过 | 已完成 |
 | 12 | 完整词法 | 接入完整词法规则，如课程要求则补齐右线性规则输入 | 验证所有关键字、整数、标识符和界符，`<=`、`!=` 等双字符运算符各生成一个 Token | 待做 |
-| 13 | 完整表达式 | 接入关系、加减、乘除和括号表达式的 AST 与中间代码 | 保留乘除优先和加减左结合，连续比较在第二个比较符处报错 | 待做 |
-| 14 | 完整语句 | 实现普通声明、赋值、代码块和 `read` 的归约及三地址代码 | 支持有初值和无初值声明、输入、输出及块内语句顺序 | 待做 |
-| 15 | 完整控制流 | 实现 `if/else` 和 `while`，处理 `else` 冲突 | `else` 绑定最近的未匹配 `if`，循环回边返回条件检查，其他建表冲突有诊断 | 待做 |
-| 16 | 完整联调 | 跑完整验收和答辩样例，检查错误路径 | 完整测试通过，`full_demo.mc` 生成四种产物，手工沿三地址代码追踪输入 `4` 得到 `7` | 待做，第二个里程碑 |
+| 13 | 完整表达式 | 接入关系、加减、乘除和括号表达式的 AST 与中间代码 | 保留乘除优先和加减左结合，连续比较在第二个比较符处报错 | 已完成 |
+| 14 | 完整语句 | 实现普通声明、赋值、代码块和 `read` 的归约及三地址代码 | 支持有初值和无初值声明、输入、输出及块内语句顺序 | 已完成 |
+| 15 | 完整控制流 | 实现 `if/else` 和 `while`，处理 `else` 冲突 | `else` 绑定最近的未匹配 `if`，循环回边返回条件检查，其他建表冲突有诊断 | 已完成 |
+| 16 | 完整联调 | 跑完整验收和答辩样例，检查错误路径 | 完整测试通过，`full_demo.mc` 生成四种产物，沿三地址代码追踪输入 `4` 得到 `7` | 已完成 |
 | 17 | 验证生成器 | 用完整规则排练修改词法和语法规则后重新生成分析器 | 替换 `write` 的匹配文本、移除 `WriteStmt` 分支时，分别看到词法行为和语法接受范围变化 | 待做 |
 | 18 | 整理过程证据 | 收集真实的贡献者统计、Commit 历史、任务记录与评审证据 | 记录贡献者对应关系、提交次数和代码增删量。评审材料按课程认可方式整理 | 待做，从开发中积累 |
 | 19 | 设计文档 | 更新概要与详细设计、模块实现、测试结果和过程证据 | 用实际产物替换预期描述，在文档末尾如实更新 GenAI 使用情况 | 已有草稿，待定稿 |
@@ -40,12 +40,11 @@ LLVM 优化和机器码生成是课程可选项。当前采用三地址代码路
 
 ```sh
 python3.12 -m minic check-inputs
-python3.12 -m unittest discover -v
+python3.12 -m unittest -v tests.test_scaffold tests.lexer_acceptance tests.stage_acceptance tests.acceptance tests.full_acceptance
 python3.12 -m minic compile examples/minimal.mc --out-dir build/minimal
-python3.12 -m unittest -v tests.acceptance
 ```
 
-现在前两条可通过。`check-inputs` 检查规则文件结构和符号引用。执行 `compile` 会在第一个待实现环节退出，状态码为 `3`。端到端验收现在也会失败，核心模块实现后用最后两条验收。编译成功会生成 `tokens.json`、`ast.json`、`ast.html` 和 `ir.txt`。直接用浏览器打开 `ast.html` 可展开、折叠语法树。
+`check-inputs` 检查规则文件结构和符号引用。编译成功会生成 `tokens.json`、`ast.json`、`ast.html` 和 `ir.txt`。直接用浏览器打开 `ast.html` 可展开、折叠语法树。
 
 ## 第一个可运行版本
 
@@ -66,7 +65,7 @@ write(x);
 
 ### 单独验收词法阶段
 
-两组测试分别调用 `generate_lexer` 和 `tokenize`。生成测试直接检查 DFA 表里的等价状态合并和规则优先级。扫描测试传入一张小型固定表，检查 `==` 的最长匹配、跳过空白后的行列号、文件结束标记和非法字符定位。两组都可以单独运行，等对应函数实现后应该通过。
+两组测试分别调用 `generate_lexer` 和 `tokenize`。生成测试直接检查 DFA 表里的等价状态合并和规则优先级。扫描测试传入一张小型固定表，检查 `==` 的最长匹配、遇到非接受前缀后的回退、文件结束标记和错误定位。
 
 ```sh
 python3.12 -m unittest -v tests.lexer_acceptance.LexerGenerationAcceptance
@@ -86,6 +85,7 @@ python3.12 -m unittest -v tests.stage_acceptance.IrAcceptance
 - `rules/grammar.json` 用 `start` 指定开始符号。每个产生式有 `head` 和 `body`，`body: []` 代表 ε。扩充文法和结束标记由建表阶段处理。ACTION 的 `shift` 参数是目标状态，`reduce` 参数是原始 `grammar.productions` 中从零开始的索引，`accept` 参数是 `None`。GOTO 以状态和非终结符为键。
 - `Token` 的行列从 `1` 开始，位置指向词素起点。Token 序列末尾追加 `Token("EOF", "", ...)`，位置取源程序末尾。扫描遇到非法字符抛出 `SourceError("词法", 行, 列, 消息)`，语法分析在意外 Token 处抛出 `SourceError("语法", 行, 列, 消息)`。命令行会将源文件路径和行列写到标准错误，退出状态为 `2`。
 - 最小 AST 的根是 `Program`，两个子节点依次为 `VarDecl` 和 `Write`。`VarDecl` 的值是 `x`，子节点为值为整数 `1` 的 `Integer`。`Write` 的子节点是值为 `x` 的 `Identifier`。构造规则放在归约阶段，文件输出由 `minic/output.py` 负责。
+- 三地址代码以 `%t` 开头表示临时变量，以 `.L` 开头表示标签。`ifz` 在条件为零时跳转，`decl` 表示无初值声明。局部声明的名字附加 `@` 和编号，以区分不同代码块中的同名变量。
 
 ## 扩展到答辩样例
 
@@ -107,8 +107,8 @@ python3.12 -m minic compile examples/full_demo.mc --lex-rules rules/full_lexer.j
 | `tests/fixtures/dangling_else.mc` | 扩充控制流后，`else` 应绑定 `while` 体内的内层 `if`。用 AST 检查。 |
 | `examples/full_demo.mc` | 扩充完成后，生成全套输出。按三地址代码手工追踪，输入 `4` 时应输出 `7`。 |
 
-要验证生成器确实读取了修改后的规则，可以给 `compile` 传入 `--lex-rules 词法规则文件` 和 `--grammar 语法规则文件`。验收测试已包含具体演示。所有待实现入口保留在 `minic/lexer.py`、`minic/parser.py` 和 `minic/ir.py`。
+要验证生成器确实读取了修改后的规则，可以给 `compile` 传入 `--lex-rules 词法规则文件` 和 `--grammar 语法规则文件`。验收测试已包含具体演示。
 
 ## GenAI 使用记录
 
-ChatGPT Codex 参与了项目骨架、规则、验收测试和材料草稿的编写，并生成了词法分析器、词法与语法生成器和 AST 构建的参考实现。课程原说明要求学生自主实现核心算法，正式提交应按课程要求记录实际来源和使用方式。
+ChatGPT Codex 参与了项目骨架、规则、验收测试和材料草稿的编写，并生成了词法与语法生成器、分析器、AST 构建和三地址代码生成的参考实现。课程原说明要求学生自主实现核心算法，正式提交应按课程要求记录实际来源和使用方式。
