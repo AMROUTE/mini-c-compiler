@@ -61,3 +61,19 @@ class LexerScanningAcceptance(TestCase):
     def test_illegal_character_after_newline(self) -> None:
         with self.assertRaisesRegex(SourceError, r"^2:2: 词法错误"):
             tokenize("=\n @", self.table)
+
+    def test_returns_to_last_accept_after_reading_a_nonaccepting_prefix(self) -> None:
+        table = LexerTable(
+            start_state=0,
+            transitions={(0, "="): 1, (1, "="): 2, (2, "="): 3},
+            accepting={1: LexRule("ASSIGN", "="), 3: LexRule("TRIPLE_EQ", "===")},
+        )
+
+        self.assertEqual(
+            tokenize("==", table),
+            (
+                Token("ASSIGN", "=", 1, 1),
+                Token("ASSIGN", "=", 1, 2),
+                Token(EOF, "", 1, 3),
+            ),
+        )
