@@ -1,3 +1,5 @@
+"""读取 JSON 词法和语法规则，检查结构以及两套规则之间的符号引用。"""
+
 import json
 from pathlib import Path
 
@@ -5,11 +7,13 @@ from .model import EOF, Grammar, LexRule, Production, RegularGrammar, RegularPro
 
 
 def load_rules(lex_path: Path, grammar_path: Path) -> tuple[tuple[LexRule, ...], Grammar]:
+    """将外部规则转换为模型对象，保留规则顺序供生成器使用。"""
     lexer_data = json.loads(lex_path.read_text(encoding="utf-8"))
     if not isinstance(lexer_data, list) or not lexer_data:
         raise ValueError(f"{lex_path}：词法规则必须是非空 JSON 数组")
 
     lex_rules = []
+    # EOF 由扫描器追加，预先占用该类别。其余类别按 JSON 中的顺序加入。
     kinds = {EOF}
     for index, entry in enumerate(lexer_data, start=1):
         if not isinstance(entry, dict):
@@ -50,6 +54,7 @@ def load_rules(lex_path: Path, grammar_path: Path) -> tuple[tuple[LexRule, ...],
             raise ValueError(f"{grammar_path}：第 {index} 条产生式需要 head 和符号数组 body")
         productions.append(Production(head, tuple(body)))
 
+    # 读完全部产生式后再解析引用，以支持前向引用和递归文法。
     nonterminals = {production.head for production in productions}
     if start not in nonterminals:
         raise ValueError(f"{grammar_path}：未定义开始符号 {start!r}")
@@ -57,6 +62,7 @@ def load_rules(lex_path: Path, grammar_path: Path) -> tuple[tuple[LexRule, ...],
     if collisions:
         names = ", ".join(sorted(collisions))
         raise ValueError(f"{grammar_path}：非终结符与 Token 类别重名：{names}")
+    # 跳过类规则只影响扫描位置，语法能读取的终结符来自实际输出的 Token。
     terminals = {rule.kind for rule in lex_rules if not rule.skip}
     for production in productions:
         unknown = set(production.body) - nonterminals - terminals
@@ -68,6 +74,7 @@ def load_rules(lex_path: Path, grammar_path: Path) -> tuple[tuple[LexRule, ...],
 
 
 def load_lex_pattern(entry: dict[str, object]) -> str | RegularGrammar:
+    """读取一条词法规则的模式，支持正则字符串或右线性文法。"""
     if ("pattern" in entry) == ("grammar" in entry):
         raise ValueError("需要提供 pattern 或 grammar 中的一项")
     if "pattern" in entry:
@@ -84,6 +91,7 @@ def load_lex_pattern(entry: dict[str, object]) -> str | RegularGrammar:
     if not isinstance(start, str) or not start or not isinstance(entries, list) or not entries:
         raise ValueError("grammar 需要非空的 start 和 productions")
 
+    # 右线性产生式用 text 保存消耗的文本，target 保存可选的后继非终结符。
     productions = []
     for item in entries:
         if not isinstance(item, dict):

@@ -1,3 +1,5 @@
+"""将内存中的编译产物和分析表写为文本、JSON 或可折叠 HTML。"""
+
 from dataclasses import asdict
 from html import escape
 import json
@@ -10,6 +12,8 @@ from .pipeline import Compilation
 
 
 def render_node(node: AstNode) -> str:
+    """递归生成树节点的 HTML，有子节点的节点可以展开或折叠。"""
+    # 节点标签可能包含源程序中的字符，先转义再插入网页。
     label = escape(node.kind)
     if node.value is not None:
         label += f" <code>{escape(str(node.value))}</code>"
@@ -20,6 +24,7 @@ def render_node(node: AstNode) -> str:
 
 
 def write_outputs(compilation: Compilation, output_dir: Path) -> None:
+    """保存 Token、AST 数据、可视化树和逐行的三地址指令。"""
     tokens = json.dumps([asdict(token) for token in compilation.tokens], ensure_ascii=False, indent=2)
     ast = json.dumps(asdict(compilation.ast), ensure_ascii=False, indent=2)
     tree = render_node(compilation.ast)
@@ -38,6 +43,8 @@ def write_outputs(compilation: Compilation, output_dir: Path) -> None:
 
 
 def write_tables(lexer: LexerTable, parser: ParserTable, grammar: Grammar, output_dir: Path) -> None:
+    """保存可独立检查的 DFA 与 LR(1) 表，保持条目顺序稳定。"""
+    # 将元组键展开为 JSON 记录。LR(1) 同时保存产生式，便于解释归约下标。
     dfa = {
         "start_state": lexer.start_state,
         "accepting": {

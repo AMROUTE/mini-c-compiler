@@ -1,1 +1,1 @@
-"""Tests for the mini-C project."""
+"""mini-C 测试套件，包含模块独立验收、命令行测试和完整文法验收。"""

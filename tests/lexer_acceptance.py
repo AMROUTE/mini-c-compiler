@@ -1,4 +1,4 @@
-"""Run directly with python3.12 -m unittest -v tests.lexer_acceptance."""
+"""分别验收 DFA 表的生成和扫描器对固定表的使用。"""
 
 from unittest import TestCase
 
@@ -7,7 +7,10 @@ from minic.model import EOF, LexRule, SourceError, Token
 
 
 class LexerGenerationAcceptance(TestCase):
+    """检查生成的表，直接观察状态最小化和规则优先级。"""
+
     def test_equivalent_states_merge(self) -> None:
+        """ab 和 cb 的前缀只差首字母，后续行为相同，应合并前缀状态。"""
         word = LexRule("WORD", "ab|cb")
         table = generate_lexer((word,))
 
@@ -18,6 +21,7 @@ class LexerGenerationAcceptance(TestCase):
         self.assertEqual(table.accepting[table.transitions[after_a, "b"]], word)
 
     def test_accepting_states_keep_rule_priority(self) -> None:
+        """if 同时命中两条规则，按顺序归入关键字，ifx 仍可归为标识符。"""
         keyword = LexRule("IF", "if")
         identifier = LexRule("IDENT", "[a-z]+")
         table = generate_lexer((keyword, identifier))
@@ -31,7 +35,10 @@ class LexerGenerationAcceptance(TestCase):
 
 
 class LexerScanningAcceptance(TestCase):
+    """通过手工 DFA 隔离扫描行为，方便单独检查最长匹配和位置计算。"""
+
     def setUp(self) -> None:
+        # 第一个等号就能接受，第二个等号可把匹配延长。空格和换行进入跳过态。
         self.table = LexerTable(
             start_state=0,
             transitions={
@@ -48,6 +55,7 @@ class LexerScanningAcceptance(TestCase):
         )
 
     def test_longest_match_and_positions(self) -> None:
+        """核对双字符运算符、空格与换行之后的列号，以及 EOF 位置。"""
         self.assertEqual(
             tokenize("== =\n=", self.table),
             (
@@ -59,10 +67,12 @@ class LexerScanningAcceptance(TestCase):
         )
 
     def test_illegal_character_after_newline(self) -> None:
+        """跳过换行及空格后，错误位置应指向第二行第二列的 @。"""
         with self.assertRaisesRegex(SourceError, r"^2:2: 词法错误"):
             tokenize("=\n @", self.table)
 
     def test_returns_to_last_accept_after_reading_a_nonaccepting_prefix(self) -> None:
+        """只接受 = 和 === 的表读到 == 时，回退到第一个等号并继续扫描。"""
         table = LexerTable(
             start_state=0,
             transitions={(0, "="): 1, (1, "="): 2, (2, "="): 3},

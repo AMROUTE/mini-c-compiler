@@ -1,3 +1,5 @@
+"""提供规则检查、分析表导出和源程序编译三个命令行入口。"""
+
 import argparse
 from pathlib import Path
 import sys
@@ -8,10 +10,12 @@ from .pipeline import compile_source, generate_tables
 from .rules import load_rules
 
 
+# 默认规则相对于项目目录查找，命令也可以从其他工作目录调用。
 RULES_DIR = Path(__file__).resolve().parent.parent / "rules"
 
 
 def main() -> int:
+    """分派子命令，成功返回 0，文件、规则或源程序错误返回 2。"""
     parser = argparse.ArgumentParser(prog="python3.12 -m minic", description="mini-C 项目")
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check-inputs", help="检查规则文件的结构和符号引用")
@@ -27,6 +31,7 @@ def main() -> int:
 
     try:
         rules, grammar = load_rules(args.lex_rules, args.grammar)
+        # 两条命令只需要规则文件，编译分支才会读取源程序。
         if args.command == "check-inputs":
             print(f"规则可读取：{len(rules)} 条词法规则，{len(grammar.productions)} 条产生式")
             return 0
@@ -40,6 +45,7 @@ def main() -> int:
         compilation = compile_source(source, rules, grammar)
         write_outputs(compilation, args.out_dir)
     except SourceError as error:
+        # SourceError 已包含行列号，此处加上文件路径，便于在终端定位。
         print(f"{args.source}:{error}", file=sys.stderr)
         return 2
     except (OSError, ValueError) as error:

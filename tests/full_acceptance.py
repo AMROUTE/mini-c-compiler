@@ -1,4 +1,4 @@
-"""Run directly with python3.12 -m unittest -v tests.full_acceptance."""
+"""验收完整 mini-C 文法、表达式优先级和控制流边界。"""
 
 from pathlib import Path
 from unittest import TestCase
@@ -13,6 +13,8 @@ FIXTURES = ROOT / "tests" / "fixtures"
 
 
 class FullLanguageAcceptance(TestCase):
+    """用完整规则编译输入，在 AST 层核对语句和运算的结构。"""
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.rules, cls.grammar = load_rules(
@@ -20,6 +22,7 @@ class FullLanguageAcceptance(TestCase):
         )
 
     def test_demo_covers_all_statement_families(self) -> None:
+        """完整样例同时覆盖语句种类、双字符关系运算符和嵌套块。"""
         source = (ROOT / "examples" / "full_demo.mc").read_text(encoding="utf-8")
         result = compile_source(source, self.rules, self.grammar)
         self.assertEqual(result.ast.kind, "Program")
@@ -34,6 +37,7 @@ class FullLanguageAcceptance(TestCase):
         self.assertTrue(result.instructions)
 
     def test_arithmetic_precedence_and_left_associativity(self) -> None:
+        """树的形状应对应 (9 - 3) - (2 * 2)。"""
         result = compile_source("write(9 - 3 - 2 * 2);", self.rules, self.grammar)
         [write] = result.ast.children
         [expression] = write.children
@@ -45,6 +49,7 @@ class FullLanguageAcceptance(TestCase):
         self.assertEqual([operand.value for operand in right.children], [2, 2])
 
     def test_else_binds_to_the_inner_if_inside_while(self) -> None:
+        """检查隔着 while 的嵌套 if，内层节点应同时包含真、假分支。"""
         source = (FIXTURES / "dangling_else.mc").read_text(encoding="utf-8")
         result = compile_source(source, self.rules, self.grammar)
         [outer_if] = result.ast.children
@@ -54,6 +59,7 @@ class FullLanguageAcceptance(TestCase):
         self.assertEqual([child.kind for child in inner_if.children], ["Integer", "Write", "Write"])
 
     def test_chained_comparison_is_rejected_at_second_operator(self) -> None:
+        """文法允许一次比较，第二个小于号的位置应进入诊断。"""
         source = (FIXTURES / "chained_comparison.mc").read_text(encoding="utf-8")
         with self.assertRaisesRegex(SourceError, r"^1:13: 语法错误"):
             compile_source(source, self.rules, self.grammar)

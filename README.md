@@ -119,11 +119,12 @@ python3.12 -m minic compile examples/full_demo.mc --lex-rules rules/full_lexer.j
 
 | 样例 | 预期 |
 | --- | --- |
+| `examples/minimal.mc` | 先声明并初始化 `x`，再输出 `x`。三地址代码依次为 `x = 1`、`write x`。 |
 | `tests/fixtures/invalid_character.mc` | `@` 在第 1 行第 9 列触发词法错误。 |
 | `tests/fixtures/missing_semicolon.mc` | 在下一行读到 `write` 时报告语法错误。 |
 | `tests/fixtures/chained_comparison.mc` | 扩充表达式文法后，第二个 `<` 触发语法错误。 |
 | `tests/fixtures/dangling_else.mc` | 扩充控制流后，`else` 应绑定 `while` 体内的内层 `if`。用 AST 检查。 |
-| `examples/full_demo.mc` | 扩充完成后，生成全套输出。按三地址代码手工追踪，输入 `4` 时应输出 `7`。 |
+| `examples/full_demo.mc` | 读入 `n` 后逐次减一。每轮将较小的 `n` 或 `2` 累加到 `total`，循环结束后输出。输入 `4` 时累计 `2 + 2 + 2 + 1`，得到 `7`。 |
 
 要验证生成器确实读取了修改后的规则，可以给 `compile` 传入 `--lex-rules 词法规则文件` 和 `--grammar 语法规则文件`。验收测试已包含具体演示。
 

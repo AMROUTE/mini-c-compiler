@@ -1,4 +1,4 @@
-"""Isolated parser and IR acceptance before end-to-end integration."""
+"""用固定的 Token 和 AST 输入分别验收语法分析与中间代码生成。"""
 
 from pathlib import Path
 from unittest import TestCase
@@ -13,7 +13,10 @@ RULES = Path(__file__).resolve().parents[1] / "rules"
 
 
 class ParserAcceptance(TestCase):
+    """覆盖 LR(1) 表的向前看条件和语义值的归约。"""
+
     def test_builds_lr1_table_for_a_grammar_that_is_not_slr(self) -> None:
+        """检验 LR(1) 用不同向前看符号区分移进和归约，避免 SLR 的表项冲突。"""
         grammar = Grammar("S", (
             Production("S", ("L", "ASSIGN", "R")),
             Production("S", ("R",)),
@@ -28,6 +31,7 @@ class ParserAcceptance(TestCase):
         self.assertEqual(table.actions[after_l, EOF], ("reduce", 4))
 
     def test_parses_fixed_tokens_without_the_lexer(self) -> None:
+        """直接给分析器 write(5); 的 Token，隔离验证归约动作。"""
         _, grammar = load_rules(RULES / "lexer.json", RULES / "grammar.json")
         tokens = (
             Token("WRITE", "write", 1, 1),
@@ -44,7 +48,10 @@ class ParserAcceptance(TestCase):
 
 
 class IrAcceptance(TestCase):
+    """以手工构造的 AST 精确检查中间代码文本。"""
+
     def test_lowers_a_fixed_ast_without_the_front_end(self) -> None:
+        """声明的赋值指令先输出，随后输出变量的写指令。"""
         declaration = AstNode("VarDecl", "x", (AstNode("Integer", 1),))
         write = AstNode("Write", children=(AstNode("Identifier", "x"),))
 
