@@ -1,0 +1,18 @@
+{
+  "start": "Program",
+  "productions": [
+
+    {"head": "VarDecl", "body": ["INT", "IDENT", "SEMI"]},
+    {"head": "Statement", "body": ["AssignStmt"]},
+    {"head": "AssignStmt", "body": ["IDENT", "ASSIGN", "Expr", "SEMI"]},
+    {"head": "Program", "body": ["StatementList"]},
+    {"head": "StatementList", "body": ["Statement", "StatementList"]},
+    {"head": "StatementList", "body": []},
+    {"head": "Statement", "body": ["VarDecl"]},
+    {"head": "Statement", "body": ["WriteStmt"]},
+    {"head": "VarDecl", "body": ["INT", "IDENT", "ASSIGN", "Expr", "SEMI"]},
+    {"head": "WriteStmt", "body": ["WRITE", "LPAREN", "Expr", "RPAREN", "SEMI"]},
+    {"head": "Expr", "body": ["NUMBER"]},
+    {"head": "Expr", "body": ["IDENT"]}
+  ]
+}
